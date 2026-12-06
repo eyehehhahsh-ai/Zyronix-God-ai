@@ -1140,22 +1140,22 @@ jobs:
                                   horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start
                               ) {
                                   Surface(
-                                      color = if (line.fromUser) Color(0xFF1A1A28) else panelElevated,
+                                      color = if (line.fromUser) Color(0xFF1C1C2A) else Color(0xFF12121A),
                                       shape = RoundedCornerShape(
-                                          topStart = 16.dp,
-                                          topEnd = 16.dp,
-                                          bottomStart = if (line.fromUser) 16.dp else 4.dp,
-                                          bottomEnd = if (line.fromUser) 4.dp else 16.dp
+                                          topStart = 18.dp,
+                                          topEnd = 18.dp,
+                                          bottomStart = if (line.fromUser) 18.dp else 6.dp,
+                                          bottomEnd = if (line.fromUser) 6.dp else 18.dp
                                       ),
-                                      border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(if (line.fromUser) 0.08f else 0.04f)),
-                                      modifier = Modifier.widthIn(max = 300.dp)
+                                      border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(if (line.fromUser) 0.06f else 0.03f)),
+                                      modifier = Modifier.widthIn(max = 340.dp)
                                   ) {
                                       Text(
                                           line.text,
-                                          Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                          Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                           color = Color.White,
-                                          fontSize = 14.sp,
-                                          lineHeight = 20.sp
+                                          fontSize = 15.sp,
+                                          lineHeight = 22.sp
                                       )
                                   }
                               }
