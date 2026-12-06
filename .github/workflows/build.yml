@@ -1319,7 +1319,7 @@ jobs:
                   Text(
                       label,
                       Modifier.padding(vertical = 11.dp),
-                      color = if (selected) Color.White else accentDim,
+                      color = if (selected) Color.White else Color(0xFF9A9AAB),
                       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                       fontSize = 13.sp,
                       textAlign = TextAlign.Center
@@ -1327,7 +1327,7 @@ jobs:
               }
           }
           ZYRONIX_EOF_6
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
