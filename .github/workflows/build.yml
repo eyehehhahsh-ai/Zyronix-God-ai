@@ -46,8 +46,8 @@ jobs:
                   applicationId = "com.zyronix.ai"
                   minSdk = 26
                   targetSdk = 35
-                  versionCode = 5
-                  versionName = "0.5.0-search-live"
+                  versionCode = 6
+                  versionName = "0.6.0-advanced"
               }
               buildFeatures { compose = true }
               compileOptions {
@@ -118,7 +118,7 @@ jobs:
           enum class AiMode { ONLINE, OFFLINE }
 
           /** Free-tier model from Google AI Studio. Can be changed from the in-app Settings. */
-          const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+          const val DEFAULT_MODEL = "gemini-2.0-flash"
 
           interface AiProvider {
               suspend fun reply(prompt: String): String
@@ -426,24 +426,33 @@ jobs:
           import androidx.activity.compose.rememberLauncherForActivityResult
           import androidx.activity.compose.setContent
           import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.Canvas
           import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.LazyColumn
           import androidx.compose.foundation.lazy.items
           import androidx.compose.foundation.lazy.rememberLazyListState
           import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.shape.CircleShape
           import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.foundation.verticalScroll
           import androidx.compose.material.icons.Icons
           import androidx.compose.material.icons.filled.Mic
           import androidx.compose.material.icons.filled.Send
           import androidx.compose.material.icons.filled.Settings
+          import androidx.compose.material.icons.filled.Stop
           import androidx.compose.material3.*
           import androidx.compose.runtime.*
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.geometry.Offset
           import androidx.compose.ui.graphics.Brush
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.Path
+          import androidx.compose.ui.graphics.StrokeCap
+          import androidx.compose.ui.graphics.drawscope.Stroke
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.text.input.PasswordVisualTransformation
           import androidx.compose.ui.text.style.TextAlign
@@ -484,6 +493,60 @@ jobs:
 
           private val STOP_PHRASES = listOf("band karo", "band kar do", "live band", "stop live", "bye zyronix", "goodbye", "bas karo", "ruk jao", "बंद करो", "बस करो")
 
+          // ---------- Custom Z Logo (matches the sharp angular style) ----------
+          @Composable
+          fun ZyronixLogo(modifier: Modifier = Modifier, size: Float = 48f) {
+              Canvas(modifier = modifier.size(size.dp)) {
+                  val w = this.size.width
+                  val h = this.size.height
+                  val stroke = w * 0.13f
+
+                  // Subtle outer glow
+                  val glowPath = Path().apply {
+                      moveTo(w * 0.12f, h * 0.22f)
+                      lineTo(w * 0.78f, h * 0.22f)
+                      lineTo(w * 0.32f, h * 0.78f)
+                      lineTo(w * 0.88f, h * 0.78f)
+                      lineTo(w * 0.88f, h * 0.62f)
+                      lineTo(w * 0.52f, h * 0.62f)
+                      lineTo(w * 0.98f, h * 0.08f)
+                      lineTo(w * 0.42f, h * 0.08f)
+                      close()
+                  }
+                  drawPath(
+                      path = glowPath,
+                      brush = Brush.radialGradient(
+                          colors = listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                          center = Offset(w * 0.5f, h * 0.5f),
+                          radius = w * 0.7f
+                      )
+                  )
+
+                  // Main sharp Z
+                  val path = Path().apply {
+                      moveTo(w * 0.14f, h * 0.18f)
+                      lineTo(w * 0.82f, h * 0.18f)
+                      lineTo(w * 0.36f, h * 0.72f)
+                      lineTo(w * 0.86f, h * 0.72f)
+                      lineTo(w * 0.86f, h * 0.86f)
+                      lineTo(w * 0.18f, h * 0.86f)
+                      lineTo(w * 0.64f, h * 0.32f)
+                      lineTo(w * 0.14f, h * 0.32f)
+                      close()
+                  }
+                  drawPath(path, color = Color.White)
+
+                  // Diagonal slash accent
+                  drawLine(
+                      color = Color.White,
+                      start = Offset(w * 0.08f, h * 0.92f),
+                      end = Offset(w * 0.92f, h * 0.08f),
+                      strokeWidth = stroke * 0.55f,
+                      cap = StrokeCap.Round
+                  )
+              }
+          }
+
           @Composable
           fun ZyronixApp(activity: ComponentActivity) {
               val prefs = remember { ZyronixPrefs(activity) }
@@ -509,12 +572,18 @@ jobs:
               val listState = rememberLazyListState()
               val messages = remember {
                   mutableStateListOf(
-                      ChatLine(false, "Hello Arsh! Main Zyronix AI hu. Type karke ya mic dabake mujhse baat karo. Hindi, English ya Hinglish, jo chaho.")
+                      ChatLine(false, "Hello Arsh! Main Zyronix AI hu. Type karke ya mic dabake mujhse baat karo. Hindi, English ya Hinglish — jo chaho.")
                   )
               }
-              val bg = Color(0xFF080B16)
-              val panel = Color(0xFF12182A)
-              val accent = Color(0xFF8B5CF6)
+
+              // Premium dark palette matching the Z logo
+              val bg = Color(0xFF050508)
+              val panel = Color(0xFF0E0E14)
+              val panelElevated = Color(0xFF16161F)
+              val accent = Color(0xFFE8E8F0)
+              val accentDim = Color(0xFF9A9AAB)
+              val green = Color(0xFF4ADE80)
+              val amber = Color(0xFFFBBF24)
 
               LaunchedEffect(messages.size, busy) {
                   if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1 + if (busy) 1 else 0)
@@ -531,7 +600,6 @@ jobs:
                           engine?.language = Locale("en", "IN")
                           engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                               override fun onStart(utteranceId: String?) { speaking.set(true) }
-                              // small delay so the mic doesn't catch the tail of Zyronix's own voice
                               override fun onDone(utteranceId: String?) { handler.postDelayed({ speaking.set(false) }, 400) }
                               @Deprecated("Deprecated in Java")
                               override fun onError(utteranceId: String?) { speaking.set(false) }
@@ -547,7 +615,7 @@ jobs:
                   val hasDevanagari = clean.any { it in '\u0900'..'\u097F' }
                   val engine = tts ?: return
                   engine.language = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
-                  speaking.set(true) // set now, so the mic never starts in the gap before speech begins
+                  speaking.set(true)
                   if (engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "zyronix-${System.currentTimeMillis()}") != TextToSpeech.SUCCESS) speaking.set(false)
               }
 
@@ -692,7 +760,6 @@ jobs:
                       startAgain = {
                           if (listening) {
                               if (speaking.get() || busy) {
-                                  // Don't listen while Zyronix is thinking or talking, or it will hear itself.
                                   handler.postDelayed({ startAgain() }, 500)
                               } else {
                                   try {
@@ -760,7 +827,6 @@ jobs:
                                   }
                                   if (listening) handler.postDelayed({ startAgain() }, 450)
                               } else {
-                                  // Push-to-talk: one sentence per mic tap.
                                   listening = false
                                   voiceStatus = "Mic dabake dobara bolo."
                                   if (heard.isNotBlank()) handleInput(heard, true)
@@ -778,92 +844,260 @@ jobs:
               }
 
               // ---------- UI ----------
-              MaterialTheme(colorScheme = darkColorScheme(background = bg, surface = panel, primary = accent, onBackground = Color.White, onSurface = Color.White)) {
-                  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF15112C), bg, bg))).statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp)) {
+              MaterialTheme(
+                  colorScheme = darkColorScheme(
+                      background = bg,
+                      surface = panel,
+                      primary = accent,
+                      onBackground = Color.White,
+                      onSurface = Color.White,
+                      onPrimary = Color.Black
+                  )
+              ) {
+                  Column(
+                      Modifier
+                          .fillMaxSize()
+                          .background(bg)
+                          .statusBarsPadding()
+                          .navigationBarsPadding()
+                          .imePadding()
+                          .padding(horizontal = 16.dp, vertical = 12.dp)
+                  ) {
+                      // ===== HEADER with Z Logo =====
                       Row(verticalAlignment = Alignment.CenterVertically) {
-                          Box(Modifier.size(44.dp).background(accent.copy(alpha = .18f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                              Text("Z", color = Color(0xFFC4B5FD), fontSize = 25.sp, fontWeight = FontWeight.Black)
+                          Box(
+                              modifier = Modifier
+                                  .size(52.dp)
+                                  .clip(RoundedCornerShape(14.dp))
+                                  .background(panelElevated)
+                                  .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
+                              contentAlignment = Alignment.Center
+                          ) {
+                              ZyronixLogo(size = 36f)
                           }
-                          Spacer(Modifier.width(10.dp))
+                          Spacer(Modifier.width(12.dp))
                           Column(Modifier.weight(1f)) {
-                              Text("Zyronix AI", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                              Text("BY ARSH PANDEY", fontSize = 10.sp, color = Color(0xFFA5A0B8), letterSpacing = 1.sp)
+                              Text(
+                                  "ZYRONIX",
+                                  fontSize = 20.sp,
+                                  fontWeight = FontWeight.Black,
+                                  color = Color.White,
+                                  letterSpacing = 2.sp
+                              )
+                              Text(
+                                  "BY ARSH PANDEY",
+                                  fontSize = 10.sp,
+                                  color = accentDim,
+                                  letterSpacing = 1.2.sp
+                              )
                           }
                           val ready = mode == AiMode.ONLINE && hasKey
-                          Surface(color = if (ready) Color(0xFF19352D) else Color(0xFF3A2F14), shape = RoundedCornerShape(50)) {
-                              Text(if (ready) "● ONLINE" else "● SETUP", Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                  color = if (ready) Color(0xFF86EFAC) else Color(0xFFFCD34D), fontSize = 10.sp)
+                          Surface(
+                              color = if (ready) Color(0xFF0F2918) else Color(0xFF2A2210),
+                              shape = RoundedCornerShape(50),
+                              border = androidx.compose.foundation.BorderStroke(1.dp, if (ready) green.copy(0.35f) else amber.copy(0.35f))
+                          ) {
+                              Text(
+                                  if (ready) "● ONLINE" else "● SETUP",
+                                  Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                  color = if (ready) green else amber,
+                                  fontSize = 10.sp,
+                                  fontWeight = FontWeight.Bold
+                              )
                           }
-                          IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFFC4B5FD)) }
+                          IconButton(onClick = { showSettings = true }) {
+                              Icon(Icons.Default.Settings, contentDescription = "Settings", tint = accentDim)
+                          }
                       }
-                      Spacer(Modifier.height(10.dp))
-                      Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(15.dp)).padding(5.dp)) {
+
+                      Spacer(Modifier.height(12.dp))
+
+                      // ===== Mode selector =====
+                      Row(
+                          Modifier
+                              .fillMaxWidth()
+                              .background(panel, RoundedCornerShape(14.dp))
+                              .border(1.dp, Color.White.copy(0.05f), RoundedCornerShape(14.dp))
+                              .padding(4.dp)
+                      ) {
                           ModeChip("Online (Free)", mode == AiMode.ONLINE, Modifier.weight(1f)) { mode = AiMode.ONLINE }
                           ModeChip("Offline", mode == AiMode.OFFLINE, Modifier.weight(1f)) { mode = AiMode.OFFLINE }
                       }
-                      if (mode == AiMode.OFFLINE) Text("Offline AI model abhi connected nahi hai.", color = Color(0xFFFCD34D), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+
+                      if (mode == AiMode.OFFLINE) {
+                          Text(
+                              "Offline model abhi connected nahi hai. Online use karo.",
+                              color = amber,
+                              fontSize = 11.sp,
+                              modifier = Modifier.padding(top = 8.dp)
+                          )
+                      }
                       if (mode == AiMode.ONLINE && !hasKey) {
-                          Surface(color = Color(0xFF2A2210), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                              Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                  Text("Free AI chalane ke liye Gemini key daalo (2 min).", color = Color(0xFFFCD34D), fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                  TextButton(onClick = { showSettings = true }) { Text("Setup") }
-                              }
-                          }
-                      }
-                      Spacer(Modifier.height(8.dp))
-                      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                          Column(Modifier.weight(1f)) {
-                              Text("Hey Zyronix", color = Color.White, fontWeight = FontWeight.SemiBold)
-                              Text("App khula rakho, tabhi wake phrase sunega", color = Color(0xFFA5A0B8), fontSize = 10.sp)
-                          }
-                          Switch(checked = wakeWordEnabled, onCheckedChange = { enabled ->
-                              wakeWordEnabled = enabled
-                              awake = false
-                              if (enabled) {
-                                  liveMode = false
-                                  activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                                  if (recognizer == null) {
-                                      wakeWordEnabled = false
-                                      voiceStatus = "Is phone par speech recognition available nahi hai."
-                                  } else if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                      listening = true; startRecognition.value?.invoke(); voiceStatus = "Hey Zyronix sun raha hu…"
-                                  } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                              } else {
-                                  activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                                  listening = false; recognizer?.cancel(); voiceStatus = "Wake word band hai."
-                              }
-                          })
-                      }
-                      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                          Column(Modifier.weight(1f)) {
-                              Text("Live baat", color = Color.White, fontWeight = FontWeight.SemiBold)
-                              Text("Hands-free: bolo, jawab suno, phir bolo. Rokne ko 'band karo' bolo", color = Color(0xFFA5A0B8), fontSize = 10.sp)
-                          }
-                          Switch(checked = liveMode, onCheckedChange = { enabled -> if (enabled) startLive() else stopLive("Live baat band.") })
-                      }
-                      Surface(color = Color(0xFF211B38), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                          Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                              Text(if (listening) "●" else "○", color = if (listening) Color(0xFF86EFAC) else Color.Gray)
-                              Spacer(Modifier.width(8.dp))
-                              Text(voiceStatus, color = Color(0xFFD8D2E8), fontSize = 11.sp, modifier = Modifier.weight(1f))
-                              Text(if (awake) "ACTIVE" else "STANDBY", color = if (awake) Color(0xFFC4B5FD) else Color.Gray, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                          }
-                      }
-                      Spacer(Modifier.height(10.dp))
-                      LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                          items(messages) { line ->
-                              Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start) {
-                                  Surface(color = if (line.fromUser) Color(0xFF34245D) else panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.widthIn(max = 300.dp)) {
-                                      Text(line.text, Modifier.padding(13.dp), color = Color.White, fontSize = 14.sp)
+                          Surface(
+                              color = Color(0xFF1A1608),
+                              shape = RoundedCornerShape(12.dp),
+                              border = androidx.compose.foundation.BorderStroke(1.dp, amber.copy(0.25f)),
+                              modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                          ) {
+                              Row(
+                                  Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                                  verticalAlignment = Alignment.CenterVertically
+                              ) {
+                                  Text(
+                                      "Free Gemini key daalo (2 min). Settings → API section.",
+                                      color = amber,
+                                      fontSize = 12.sp,
+                                      modifier = Modifier.weight(1f)
+                                  )
+                                  TextButton(onClick = { showSettings = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                                      Text("Setup", fontSize = 12.sp)
                                   }
                               }
                           }
-                          if (busy) item { Text(busyLabel, color = Color(0xFFB9A5FF), fontSize = 12.sp) }
                       }
-                      Spacer(Modifier.height(6.dp))
-                      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().background(panel, RoundedCornerShape(18.dp)).padding(6.dp)) {
-                          TextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Zyronix ko message likho…", color = Color.Gray) },
-                              colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent), maxLines = 3)
+
+                      Spacer(Modifier.height(10.dp))
+
+                      // ===== Voice controls =====
+                      Surface(
+                          color = panel,
+                          shape = RoundedCornerShape(16.dp),
+                          border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.05f)),
+                          modifier = Modifier.fillMaxWidth()
+                      ) {
+                          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                              Row(verticalAlignment = Alignment.CenterVertically) {
+                                  Column(Modifier.weight(1f)) {
+                                      Text("Hey Zyronix", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                      Text("App khula rakho, wake phrase sunega", color = accentDim, fontSize = 10.sp)
+                                  }
+                                  Switch(
+                                      checked = wakeWordEnabled,
+                                      onCheckedChange = { enabled ->
+                                          wakeWordEnabled = enabled
+                                          awake = false
+                                          if (enabled) {
+                                              liveMode = false
+                                              activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                              if (recognizer == null) {
+                                                  wakeWordEnabled = false
+                                                  voiceStatus = "Is phone par speech recognition available nahi hai."
+                                              } else if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                                  listening = true; startRecognition.value?.invoke(); voiceStatus = "Hey Zyronix sun raha hu…"
+                                              } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                          } else {
+                                              activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                              listening = false; recognizer?.cancel(); voiceStatus = "Wake word band hai."
+                                          }
+                                      },
+                                      colors = SwitchDefaults.colors(checkedTrackColor = Color.White.copy(0.25f), checkedThumbColor = Color.White)
+                                  )
+                              }
+                              HorizontalDivider(color = Color.White.copy(0.06f))
+                              Row(verticalAlignment = Alignment.CenterVertically) {
+                                  Column(Modifier.weight(1f)) {
+                                      Text("Live Talk", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                      Text("Hands-free: bolo → jawab suno → phir bolo. 'band karo' se band", color = accentDim, fontSize = 10.sp)
+                                  }
+                                  Switch(
+                                      checked = liveMode,
+                                      onCheckedChange = { enabled -> if (enabled) startLive() else stopLive("Live baat band.") },
+                                      colors = SwitchDefaults.colors(checkedTrackColor = Color.White.copy(0.25f), checkedThumbColor = Color.White)
+                                  )
+                              }
+                              Surface(
+                                  color = panelElevated,
+                                  shape = RoundedCornerShape(10.dp),
+                                  modifier = Modifier.fillMaxWidth()
+                              ) {
+                                  Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                      Box(
+                                          Modifier
+                                              .size(8.dp)
+                                              .clip(CircleShape)
+                                              .background(if (listening) green else Color.Gray)
+                                      )
+                                      Spacer(Modifier.width(8.dp))
+                                      Text(voiceStatus, color = Color(0xFFC8C8D8), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                      Text(
+                                          if (awake) "ACTIVE" else "STANDBY",
+                                          color = if (awake) Color.White else Color.Gray,
+                                          fontSize = 9.sp,
+                                          fontWeight = FontWeight.Bold
+                                      )
+                                  }
+                              }
+                          }
+                      }
+
+                      Spacer(Modifier.height(12.dp))
+
+                      // ===== Chat =====
+                      LazyColumn(
+                          Modifier.weight(1f).fillMaxWidth(),
+                          state = listState,
+                          verticalArrangement = Arrangement.spacedBy(10.dp)
+                      ) {
+                          items(messages) { line ->
+                              Row(
+                                  Modifier.fillMaxWidth(),
+                                  horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start
+                              ) {
+                                  Surface(
+                                      color = if (line.fromUser) Color(0xFF1A1A28) else panelElevated,
+                                      shape = RoundedCornerShape(
+                                          topStart = 16.dp,
+                                          topEnd = 16.dp,
+                                          bottomStart = if (line.fromUser) 16.dp else 4.dp,
+                                          bottomEnd = if (line.fromUser) 4.dp else 16.dp
+                                      ),
+                                      border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(if (line.fromUser) 0.08f else 0.04f)),
+                                      modifier = Modifier.widthIn(max = 300.dp)
+                                  ) {
+                                      Text(
+                                          line.text,
+                                          Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                          color = Color.White,
+                                          fontSize = 14.sp,
+                                          lineHeight = 20.sp
+                                      )
+                                  }
+                              }
+                          }
+                          if (busy) {
+                              item {
+                                  Text(busyLabel, color = accentDim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                              }
+                          }
+                      }
+
+                      Spacer(Modifier.height(8.dp))
+
+                      // ===== Input bar =====
+                      Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .background(panel, RoundedCornerShape(20.dp))
+                              .border(1.dp, Color.White.copy(0.07f), RoundedCornerShape(20.dp))
+                              .padding(6.dp)
+                      ) {
+                          TextField(
+                              value = input,
+                              onValueChange = { input = it },
+                              modifier = Modifier.weight(1f),
+                              placeholder = { Text("Zyronix ko message likho…", color = Color.Gray) },
+                              colors = TextFieldDefaults.colors(
+                                  focusedContainerColor = Color.Transparent,
+                                  unfocusedContainerColor = Color.Transparent,
+                                  focusedTextColor = Color.White,
+                                  unfocusedTextColor = Color.White,
+                                  focusedIndicatorColor = Color.Transparent,
+                                  unfocusedIndicatorColor = Color.Transparent,
+                                  cursorColor = Color.White
+                              ),
+                              maxLines = 3
+                          )
                           IconButton(onClick = {
                               if (listening && liveMode) {
                                   stopLive("Live baat band.")
@@ -879,18 +1113,35 @@ jobs:
                                   voiceStatus = "Boliye, sun raha hu…"
                                   startRecognition.value?.invoke()
                               }
-                          }) { Icon(Icons.Default.Mic, contentDescription = "Voice", tint = if (listening) Color(0xFF86EFAC) else accent) }
-                          IconButton(enabled = input.isNotBlank() && !busy, onClick = {
-                              val prompt = input.trim(); input = ""
-                              handleInput(prompt, fromVoice = false)
-                          }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = accent) }
+                          }) {
+                              Icon(
+                                  if (listening && liveMode) Icons.Default.Stop else Icons.Default.Mic,
+                                  contentDescription = "Voice",
+                                  tint = if (listening) green else accent
+                              )
+                          }
+                          IconButton(
+                              enabled = input.isNotBlank() && !busy,
+                              onClick = {
+                                  val prompt = input.trim(); input = ""
+                                  handleInput(prompt, fromVoice = false)
+                              }
+                          ) {
+                              Icon(Icons.Default.Send, contentDescription = "Send", tint = accent)
+                          }
                       }
+
                       Spacer(Modifier.height(6.dp))
-                      Text("Phone actions hamesha pehle puchhte hain • Owner: Arsh Pandey", color = Color(0xFF77738B), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                      Text(
+                          "Phone actions hamesha pehle puchhte hain  •  Owner: Arsh Pandey",
+                          color = Color(0xFF555566),
+                          fontSize = 9.sp,
+                          modifier = Modifier.align(Alignment.CenterHorizontally)
+                      )
                   }
               }
 
-              // ---------- Settings dialog ----------
+              // ---------- Settings dialog (API + Model focused) ----------
               if (showSettings) {
                   var keyField by remember { mutableStateOf(prefs.apiKey) }
                   var modelField by remember { mutableStateOf(prefs.model) }
@@ -898,23 +1149,122 @@ jobs:
                   var webSearch by remember { mutableStateOf(prefs.webSearch) }
                   AlertDialog(
                       onDismissRequest = { showSettings = false },
-                      title = { Text("Zyronix Settings") },
+                      containerColor = panel,
+                      titleContentColor = Color.White,
+                      textContentColor = Color.White,
+                      title = {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              ZyronixLogo(size = 28f)
+                              Spacer(Modifier.width(10.dp))
+                              Text("Zyronix Settings", fontWeight = FontWeight.Bold)
+                          }
+                      },
                       text = {
-                          Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                              Text("Free online AI ke liye Google AI Studio se apni free Gemini API key banao aur yahan paste karo. Key sirf isi phone me save hoti hai.", fontSize = 12.sp)
-                              TextButton(onClick = { openUrl("https://aistudio.google.com/api-keys") }) { Text("Free key banao (AI Studio)") }
-                              OutlinedTextField(value = keyField, onValueChange = { keyField = it }, label = { Text("Gemini API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-                              OutlinedTextField(value = modelField, onValueChange = { modelField = it }, label = { Text("Model (free)") }, singleLine = true)
-                              Row(verticalAlignment = Alignment.CenterVertically) {
-                                  Text("Typed chat ke jawab bhi bolo", Modifier.weight(1f), fontSize = 13.sp)
-                                  Switch(checked = speakTyped, onCheckedChange = { speakTyped = it })
+                          Column(
+                              Modifier.verticalScroll(rememberScrollState()),
+                              verticalArrangement = Arrangement.spacedBy(12.dp)
+                          ) {
+                              // --- API SECTION ---
+                              Text("API & MODEL", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentDim, letterSpacing = 1.sp)
+                              Surface(
+                                  color = panelElevated,
+                                  shape = RoundedCornerShape(12.dp),
+                                  border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.06f)),
+                                  modifier = Modifier.fillMaxWidth()
+                              ) {
+                                  Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                      Text(
+                                          "Free Gemini key Google AI Studio se banao. Key sirf isi phone me save hoti hai — APK me nahi jati.",
+                                          fontSize = 12.sp,
+                                          color = Color(0xFFB0B0C0)
+                                      )
+                                      TextButton(
+                                          onClick = { openUrl("https://aistudio.google.com/api-keys") },
+                                          colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+                                      ) {
+                                          Text("→ Free key banao (AI Studio)")
+                                      }
+                                      OutlinedTextField(
+                                          value = keyField,
+                                          onValueChange = { keyField = it },
+                                          label = { Text("Gemini API Key") },
+                                          singleLine = true,
+                                          visualTransformation = PasswordVisualTransformation(),
+                                          colors = OutlinedTextFieldDefaults.colors(
+                                              focusedBorderColor = Color.White.copy(0.4f),
+                                              unfocusedBorderColor = Color.White.copy(0.15f),
+                                              focusedLabelColor = Color.White,
+                                              unfocusedLabelColor = accentDim,
+                                              focusedTextColor = Color.White,
+                                              unfocusedTextColor = Color.White,
+                                              cursorColor = Color.White
+                                          ),
+                                          modifier = Modifier.fillMaxWidth()
+                                      )
+                                      OutlinedTextField(
+                                          value = modelField,
+                                          onValueChange = { modelField = it },
+                                          label = { Text("Model name (free tier)") },
+                                          singleLine = true,
+                                          placeholder = { Text(DEFAULT_MODEL) },
+                                          colors = OutlinedTextFieldDefaults.colors(
+                                              focusedBorderColor = Color.White.copy(0.4f),
+                                              unfocusedBorderColor = Color.White.copy(0.15f),
+                                              focusedLabelColor = Color.White,
+                                              unfocusedLabelColor = accentDim,
+                                              focusedTextColor = Color.White,
+                                              unfocusedTextColor = Color.White,
+                                              cursorColor = Color.White
+                                          ),
+                                          modifier = Modifier.fillMaxWidth()
+                                      )
+                                      Text(
+                                          "Recommended free models: gemini-2.0-flash, gemini-1.5-flash, gemini-2.0-flash-lite",
+                                          fontSize = 11.sp,
+                                          color = accentDim
+                                      )
+                                  }
                               }
-                              Row(verticalAlignment = Alignment.CenterVertically) {
-                                  Text("Live web search (DuckDuckGo, free)", Modifier.weight(1f), fontSize = 13.sp)
-                                  Switch(checked = webSearch, onCheckedChange = { webSearch = it })
+
+                              // --- FEATURES ---
+                              Text("FEATURES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentDim, letterSpacing = 1.sp)
+                              Surface(
+                                  color = panelElevated,
+                                  shape = RoundedCornerShape(12.dp),
+                                  border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(0.06f)),
+                                  modifier = Modifier.fillMaxWidth()
+                              ) {
+                                  Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                      Row(verticalAlignment = Alignment.CenterVertically) {
+                                          Text("Typed chat ke jawab bhi bolo", Modifier.weight(1f), fontSize = 13.sp)
+                                          Switch(
+                                              checked = speakTyped,
+                                              onCheckedChange = { speakTyped = it },
+                                              colors = SwitchDefaults.colors(checkedTrackColor = Color.White.copy(0.25f), checkedThumbColor = Color.White)
+                                          )
+                                      }
+                                      Row(verticalAlignment = Alignment.CenterVertically) {
+                                          Text("Live web search (DuckDuckGo)", Modifier.weight(1f), fontSize = 13.sp)
+                                          Switch(
+                                              checked = webSearch,
+                                              onCheckedChange = { webSearch = it },
+                                              colors = SwitchDefaults.colors(checkedTrackColor = Color.White.copy(0.25f), checkedThumbColor = Color.White)
+                                          )
+                                      }
+                                      TextButton(onClick = {
+                                          online.clearHistory()
+                                          messages.add(ChatLine(false, "Chat memory clear ho gayi."))
+                                      }) {
+                                          Text("Chat memory clear karo")
+                                      }
+                                  }
                               }
-                              TextButton(onClick = { online.clearHistory(); messages.add(ChatLine(false, "Chat memory clear ho gayi.")) }) { Text("Chat memory clear karo") }
-                              Text("Note: free tier me Google aapke sawaal apne products sudhaarne ke liye use kar sakta hai. Password, OTP ya private baatein mat likho.", fontSize = 11.sp, color = Color(0xFFFCD34D))
+
+                              Text(
+                                  "Note: free tier me Google aapke sawaal apne products sudhaarne ke liye use kar sakta hai. Password, OTP ya private baatein mat likho.",
+                                  fontSize = 11.sp,
+                                  color = amber
+                              )
                           }
                       },
                       confirmButton = {
@@ -928,7 +1278,9 @@ jobs:
                               if (hasKey) addAssistant("Key save ho gayi. Ab mujhse kuch bhi poochho!", false)
                           }) { Text("Save") }
                       },
-                      dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Close") } }
+                      dismissButton = {
+                          TextButton(onClick = { showSettings = false }) { Text("Close") }
+                      }
                   )
               }
 
@@ -936,6 +1288,9 @@ jobs:
               pendingAction?.let { action ->
                   AlertDialog(
                       onDismissRequest = { pendingAction = null },
+                      containerColor = panel,
+                      titleContentColor = Color.White,
+                      textContentColor = Color.White,
                       title = { Text(action.title) },
                       text = { Text(action.detail) },
                       confirmButton = {
@@ -946,15 +1301,29 @@ jobs:
                               } else action.run()
                           }) { Text("Confirm") }
                       },
-                      dismissButton = { TextButton(onClick = { pendingAction = null }) { Text("Cancel") } }
+                      dismissButton = {
+                          TextButton(onClick = { pendingAction = null }) { Text("Cancel") }
+                      }
                   )
               }
           }
 
           @Composable
           private fun ModeChip(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-              Surface(onClick = onClick, modifier = modifier, color = if (selected) Color(0xFF39266B) else Color.Transparent, shape = RoundedCornerShape(11.dp)) {
-                  Text(label, Modifier.padding(vertical = 10.dp), color = if (selected) Color.White else Color(0xFFAAA5BB), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center)
+              Surface(
+                  onClick = onClick,
+                  modifier = modifier,
+                  color = if (selected) Color(0xFF1C1C28) else Color.Transparent,
+                  shape = RoundedCornerShape(11.dp)
+              ) {
+                  Text(
+                      label,
+                      Modifier.padding(vertical = 11.dp),
+                      color = if (selected) Color.White else accentDim,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                      fontSize = 13.sp,
+                      textAlign = TextAlign.Center
+                  )
               }
           }
           ZYRONIX_EOF_6
