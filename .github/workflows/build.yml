@@ -118,7 +118,7 @@ jobs:
           enum class AiMode { ONLINE, OFFLINE }
 
           /** Free-tier model from Google AI Studio. Can be changed from the in-app Settings. */
-          const val DEFAULT_MODEL = "gemini-2.0-flash"
+          const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
           interface AiProvider {
               suspend fun reply(prompt: String): String
@@ -145,6 +145,11 @@ jobs:
               var speakTypedReplies: Boolean
                   get() = prefs.getBoolean("speak_typed", false)
                   set(value) { prefs.edit().putBoolean("speak_typed", value).apply() }
+
+              /** "male" = deep Jarvis-like, "female" = default Indian female voice */
+              var voiceGender: String
+                  get() = prefs.getString("voice_gender", "male").orEmpty().ifBlank { "male" }
+                  set(value) { prefs.edit().putString("voice_gender", value.trim().ifBlank { "male" }).apply() }
           }
 
           private class ApiException(val userMessage: String) : Exception(userMessage)
@@ -246,7 +251,7 @@ jobs:
                       code == 429 -> "Free limit abhi poori ho gayi hai. 1-2 minute ruk ke dobara try karo (ya kal)."
                       code == 400 && detail.contains("API key", ignoreCase = true) -> "API key galat lag rahi hai. Settings me sahi key paste karo."
                       code == 401 || code == 403 -> "API key kaam nahi kar rahi (galat ya band). Settings me nayi free key daalo."
-                      code == 404 -> "Ye model nahi mila. Settings me model ka naam check karo (default: $DEFAULT_MODEL)."
+                      code == 404 -> "Ye model nahi mila. Settings me model change karo. Try: gemini-3.5-flash-lite ya gemini-3.8-flash"
                       code >= 500 -> "Google ka server abhi busy hai. Thodi der baad try karo."
                       else -> "Error $code: ${detail.take(160).ifBlank { "unknown" }}"
                   }
@@ -614,7 +619,26 @@ jobs:
                   val clean = text.replace(Regex("[*#`_]"), "").take(3500)
                   val hasDevanagari = clean.any { it in '\u0900'..'\u097F' }
                   val engine = tts ?: return
-                  engine.language = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
+                  val locale = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
+                  engine.language = locale
+                  // Male = deeper Jarvis style, Female = brighter
+                  if (prefs.voiceGender == "male") {
+                      engine.setPitch(0.82f)
+                      engine.setSpeechRate(0.90f)
+                  } else {
+                      engine.setPitch(1.08f)
+                      engine.setSpeechRate(1.0f)
+                  }
+                  // Try to pick a matching system voice if available
+                  try {
+                      val wantMale = prefs.voiceGender == "male"
+                      val match = engine.voices?.firstOrNull { v ->
+                          v.locale.language == locale.language &&
+                          (if (wantMale) (v.name.contains("male", true) || v.name.contains("ravi", true) || v.name.contains("dsk", true))
+                           else (v.name.contains("female", true) || v.name.contains("network", true)))
+                      }
+                      if (match != null) engine.voice = match
+                  } catch (_: Exception) { }
                   speaking.set(true)
                   if (engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "zyronix-${System.currentTimeMillis()}") != TextToSpeech.SUCCESS) speaking.set(false)
               }
@@ -636,6 +660,57 @@ jobs:
                       val intent = activity.packageManager.getLaunchIntentForPackage(packageName)
                       if (intent != null && safeStart(intent)) addAssistant("$label khol raha hu.")
                       else addAssistant("$label is phone me installed nahi hai.")
+                  }
+              }
+
+              /** Try to open any app by name (Snapchat, Instagram, etc.) */
+              fun openAppByName(name: String) {
+                  val q = name.lowercase(Locale.ROOT).trim()
+                  val known = mapOf(
+                      "youtube" to "com.google.android.youtube", "yt" to "com.google.android.youtube",
+                      "whatsapp" to "com.whatsapp", "wa" to "com.whatsapp",
+                      "chrome" to "com.android.chrome", "browser" to "com.android.chrome",
+                      "snapchat" to "com.snapchat.android", "snap" to "com.snapchat.android",
+                      "instagram" to "com.instagram.android", "insta" to "com.instagram.android",
+                      "spotify" to "com.spotify.music",
+                      "discord" to "com.discord",
+                      "telegram" to "org.telegram.messenger", "tg" to "org.telegram.messenger",
+                      "gmail" to "com.google.android.gm", "mail" to "com.google.android.gm",
+                      "maps" to "com.google.android.apps.maps", "google maps" to "com.google.android.apps.maps",
+                      "photos" to "com.google.android.apps.photos",
+                      "camera" to "com.sec.android.app.camera",
+                      "settings" to "com.android.settings",
+                      "play store" to "com.android.vending", "playstore" to "com.android.vending",
+                      "netflix" to "com.netflix.mediaclient",
+                      "amazon" to "in.amazon.mShop.android.shopping",
+                      "facebook" to "com.facebook.katana", "fb" to "com.facebook.katana",
+                      "twitter" to "com.twitter.android", "x" to "com.twitter.android",
+                      "truecaller" to "com.truecaller",
+                      "paytm" to "net.one97.paytm", "phonepe" to "com.phonepe.app", "gpay" to "com.google.android.apps.nbu.paisa.user",
+                      "meet" to "com.google.android.apps.tachyon",
+                      "roblox" to "com.roblox.client",
+                      "pinterest" to "com.pinterest"
+                  )
+                  val pkg = known[q]
+                  if (pkg != null) {
+                      launchApp(pkg, name.replaceFirstChar { it.uppercase() })
+                      return
+                  }
+                  // Fallback: search installed apps by label
+                  askConfirmation("$name kholu?", "Phone me $name dhoondh ke kholunga.") {
+                      try {
+                          val pm = activity.packageManager
+                          val apps = pm.getInstalledApplications(0)
+                          val match = apps.firstOrNull {
+                              val label = pm.getApplicationLabel(it).toString().lowercase(Locale.ROOT)
+                              label.contains(q) || q.contains(label.take(4))
+                          }
+                          if (match != null) {
+                              val intent = pm.getLaunchIntentForPackage(match.packageName)
+                              if (intent != null && safeStart(intent)) addAssistant("${pm.getApplicationLabel(match)} khol raha hu.")
+                              else addAssistant("App mili lekin khul nahi paayi.")
+                          } else addAssistant("\"$name\" naam ki koi app is phone me nahi mili.")
+                      } catch (_: Exception) { addAssistant("App dhoondhne me problem aayi.") }
                   }
               }
 
@@ -701,9 +776,30 @@ jobs:
                               if (safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING))) addAssistant("Messages khol raha hu.")
                               else addAssistant("Messaging app nahi mila.")
                           }
-                      has(command, listOf("open youtube", "youtube kholo")) -> launchApp("com.google.android.youtube", "YouTube")
-                      has(command, listOf("open whatsapp", "whatsapp kholo")) -> launchApp("com.whatsapp", "WhatsApp")
-                      has(command, listOf("open chrome", "chrome kholo")) -> launchApp("com.android.chrome", "Chrome")
+                      has(command, listOf("open youtube", "youtube kholo", "youtube open", "open yt", "yt kholo", "ओपन युटुब", "युटुब खोलो", "यूट्यूब खोलो", "youtube khol do", "youtube chalu")) -> openAppByName("youtube")
+                      has(command, listOf("open whatsapp", "whatsapp kholo", "whatsapp open", "wa kholo", "व्हाट्सएप खोलो", "व्हाट्सऐप खोलो")) -> openAppByName("whatsapp")
+                      has(command, listOf("open chrome", "chrome kholo", "chrome open", "क्रोम खोलो", "browser kholo")) -> openAppByName("chrome")
+                      has(command, listOf("open snapchat", "snapchat kholo", "snap kholo", "open snap", "स्नैपचैट खोलो")) -> openAppByName("snapchat")
+                      has(command, listOf("open instagram", "instagram kholo", "insta kholo", "open insta", "इंस्टा खोलो", "इंस्टाग्राम खोलो")) -> openAppByName("instagram")
+                      has(command, listOf("open spotify", "spotify kholo", "स्पॉटिफाई खोलो")) -> openAppByName("spotify")
+                      has(command, listOf("open discord", "discord kholo", "डिस्कॉर्ड खोलो")) -> openAppByName("discord")
+                      has(command, listOf("open telegram", "telegram kholo", "tg kholo", "टेलीग्राम खोलो")) -> openAppByName("telegram")
+                      has(command, listOf("open gmail", "gmail kholo", "open mail", "mail kholo")) -> openAppByName("gmail")
+                      has(command, listOf("open maps", "maps kholo", "google maps kholo", "maps open")) -> openAppByName("maps")
+                      has(command, listOf("open settings", "settings kholo", "setting kholo", "सेटिंग्स खोलो")) -> openAppByName("settings")
+                      has(command, listOf("open play store", "play store kholo", "playstore kholo", "open playstore")) -> openAppByName("play store")
+                      has(command, listOf("open camera", "camera kholo", "कैमरा खोलो")) -> openAppByName("camera")
+                      has(command, listOf("open photos", "photos kholo", "gallery kholo", "फोटो खोलो")) -> openAppByName("photos")
+                      // Generic: "open <anything>" or "<app> kholo"
+                      command.startsWith("open ") || command.endsWith(" kholo") || command.endsWith(" खोलो") || command.startsWith("ओपन ") -> {
+                          val name = command
+                              .removePrefix("open ").removePrefix("ओपन ")
+                              .removeSuffix(" kholo").removeSuffix(" खोलो")
+                              .removeSuffix(" khol do").removeSuffix(" chalu")
+                              .trim()
+                          if (name.isNotBlank() && name.length < 40) openAppByName(name)
+                          else askAi(raw, speak = fromVoice || prefs.speakTypedReplies)
+                      }
                       else -> askAi(raw, speak = fromVoice || prefs.speakTypedReplies)
                   }
               }
@@ -1147,6 +1243,7 @@ jobs:
                   var modelField by remember { mutableStateOf(prefs.model) }
                   var speakTyped by remember { mutableStateOf(prefs.speakTypedReplies) }
                   var webSearch by remember { mutableStateOf(prefs.webSearch) }
+                  var voiceGender by remember { mutableStateOf(prefs.voiceGender) }
                   AlertDialog(
                       onDismissRequest = { showSettings = false },
                       containerColor = panel,
@@ -1219,7 +1316,7 @@ jobs:
                                           modifier = Modifier.fillMaxWidth()
                                       )
                                       Text(
-                                          "Recommended free models: gemini-2.0-flash, gemini-1.5-flash, gemini-2.0-flash-lite",
+                                          "Recommended free models (2026):\ngemini-3.5-flash-lite\ngemini-3.8-flash\ngemini-3.6-flash\ngemini-3.1-flash-lite",
                                           fontSize = 11.sp,
                                           color = accentDim
                                       )
@@ -1251,6 +1348,27 @@ jobs:
                                               colors = SwitchDefaults.colors(checkedTrackColor = Color.White.copy(0.25f), checkedThumbColor = Color.White)
                                           )
                                       }
+                                      Text("Voice style", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                          Surface(
+                                              onClick = { voiceGender = "male" },
+                                              color = if (voiceGender == "male") Color(0xFF1C1C28) else Color.Transparent,
+                                              shape = RoundedCornerShape(10.dp),
+                                              border = androidx.compose.foundation.BorderStroke(1.dp, if (voiceGender == "male") Color.White.copy(0.3f) else Color.White.copy(0.1f)),
+                                              modifier = Modifier.weight(1f)
+                                          ) {
+                                              Text("Male (Jarvis)", Modifier.padding(vertical = 10.dp), textAlign = TextAlign.Center, fontSize = 13.sp, color = Color.White)
+                                          }
+                                          Surface(
+                                              onClick = { voiceGender = "female" },
+                                              color = if (voiceGender == "female") Color(0xFF1C1C28) else Color.Transparent,
+                                              shape = RoundedCornerShape(10.dp),
+                                              border = androidx.compose.foundation.BorderStroke(1.dp, if (voiceGender == "female") Color.White.copy(0.3f) else Color.White.copy(0.1f)),
+                                              modifier = Modifier.weight(1f)
+                                          ) {
+                                              Text("Female", Modifier.padding(vertical = 10.dp), textAlign = TextAlign.Center, fontSize = 13.sp, color = Color.White)
+                                          }
+                                      }
                                       TextButton(onClick = {
                                           online.clearHistory()
                                           messages.add(ChatLine(false, "Chat memory clear ho gayi."))
@@ -1273,9 +1391,10 @@ jobs:
                               prefs.model = modelField.ifBlank { DEFAULT_MODEL }
                               prefs.speakTypedReplies = speakTyped
                               prefs.webSearch = webSearch
+                              prefs.voiceGender = voiceGender
                               hasKey = prefs.apiKey.isNotBlank()
                               showSettings = false
-                              if (hasKey) addAssistant("Key save ho gayi. Ab mujhse kuch bhi poochho!", false)
+                              if (hasKey) addAssistant("Settings save ho gayi. Ab mujhse kuch bhi poochho!", false)
                           }) { Text("Save") }
                       },
                       dismissButton = {
